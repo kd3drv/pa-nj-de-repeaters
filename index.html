@@ -18,7 +18,7 @@
             <meta name="viewport" content="width=device-width,
                 initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
             <style>
-                #map_89affdb8159b2d5d9e71833c4fc3139b {
+                #map_60bcdc3d47a6c43e6115eb7a9f6351ae {
                     position: relative;
                     width: 100.0%;
                     height: 100.0%;
@@ -361,8 +361,13 @@ body { font-family: Arial, Helvetica, sans-serif; }
         <label class="chk"><input type="checkbox" id="allBand" checked><span>All bands</span></label>
         <label class="chk"><input type="checkbox" class="bandCheckbox" value="2m" checked><span>2m</span><span class="cnt" data-band="2m"></span></label>
         <label class="chk"><input type="checkbox" class="bandCheckbox" value="70cm" checked><span>70cm</span><span class="cnt" data-band="70cm"></span></label>
-        <label class="chk"><input type="checkbox" class="bandCheckbox" value="GMRS" checked><span>GMRS</span><span class="cnt" data-band="GMRS"></span></label>
+        <label class="chk"><input type="checkbox" class="bandCheckbox" value="GMRS" checked><span>GMRS band</span><span class="cnt" data-band="GMRS"></span></label>
         <div class="hint">A pin shows if any of its bands match. Its card always lists every band.</div>
+
+        <div class="sec">Service</div>
+        <label class="chk"><input type="checkbox" id="allService" checked><span>All services</span></label>
+        <label class="chk"><input type="checkbox" class="serviceCheckbox" value="Ham" checked><span>Ham</span><span class="cnt" data-service="Ham"></span></label>
+        <label class="chk"><input type="checkbox" class="serviceCheckbox" value="GMRS" checked><span>GMRS</span><span class="cnt" data-service="GMRS"></span></label>
 
         <div class="sec">Frequency starts with</div>
         <input id="frequencyInput" class="field" type="text" inputmode="decimal" placeholder="e.g. 146.52 or 443.9">
@@ -400,7 +405,7 @@ body { font-family: Arial, Helvetica, sans-serif; }
 </div>
 
     
-            <div class="folium-map" id="map_89affdb8159b2d5d9e71833c4fc3139b" ></div>
+            <div class="folium-map" id="map_60bcdc3d47a6c43e6115eb7a9f6351ae" ></div>
         
 </body>
 <script>
@@ -427,9 +432,11 @@ var RM = (function () {
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    // f = { bands: {"2m": true, ...}, freq: "146", echo: "all"|"yes"|"no" }
+    // f = { bands: {"2m": true, ...}, services: {"Ham": true, "GMRS": true}, freq: "146", echo: "all"|"yes"|"no" }
     function entryPasses(entry, f) {
         if (!f.bands[entry.band]) { return false; }
+        var service = entry.service || (entry.band === "GMRS" ? "GMRS" : "Ham");
+        if (!f.services[service]) { return false; }
         if (f.freq && String(entry.frequency || "").indexOf(f.freq) !== 0) { return false; }
         if (f.echo === "yes" && !entry.echoLink) { return false; }
         if (f.echo === "no" && entry.echoLink) { return false; }
@@ -448,6 +455,7 @@ var RM = (function () {
         for (var i = 0; i < allBands.length; i++) {
             if (!f.bands[allBands[i]]) { return true; }
         }
+        if (!f.services.Ham || !f.services.GMRS) { return true; }
         return !!f.freq || f.echo !== "all";
     }
 
@@ -476,7 +484,10 @@ var RM = (function () {
         site.entries.forEach(function (e) {
             var dim = ctx.active && !entryPasses(e, ctx.filters);
             h += "<div class=\"pc-entry" + (dim ? " dim" : "") + "\">";
-            h += "<div class=\"pc-eh\"><span class=\"pc-b\">" + esc(e.band) + "</span>" +
+            var serviceLabel = e.service === "Ham"
+                ? "Ham · " + e.band
+                : (e.service || e.band);
+            h += "<div class=\"pc-eh\"><span class=\"pc-b\">" + esc(serviceLabel) + "</span>" +
                 "<b class=\"pc-f\" data-copy=\"" + esc(e.frequency) + "\" title=\"Tap to copy\">" +
                 esc(e.frequency) + " MHz</b></div>";
 
@@ -517,7 +528,10 @@ var RM = (function () {
     // One-line summary for the list view: "2m 146.445+ · 70cm 443.1+"
     function summarizeFreqs(site) {
         return site.entries.map(function (e) {
-            return esc(e.band) + " " + esc(e.frequency) + esc(e.duplex || "");
+            var serviceLabel = e.service === "Ham"
+                ? "Ham " + e.band
+                : (e.service || e.band);
+            return esc(serviceLabel) + " " + esc(e.frequency) + esc(e.duplex || "");
         }).join(" &middot; ");
     }
 
@@ -564,7 +578,7 @@ var RM = (function () {
 
 var ALL_BANDS = ["2m", "70cm", "GMRS"];
 var DEFAULT_VIEW = { lat: 40.1, lon: -76.5, zoom: 8 };
-var DATA_UPDATED = "Oct 18, 2026";
+var DATA_UPDATED = "Dec 23, 2026";
 var TOUR_KEY = "rm_tour_done_v1";
 var LIST_LIMIT = 150;
 var DEFAULT_RADIUS = "10";
@@ -577,7 +591,7 @@ var PIN_SVG =
 
 function boot() {
 
-    var map = map_89affdb8159b2d5d9e71833c4fc3139b;
+    var map = map_60bcdc3d47a6c43e6115eb7a9f6351ae;
 
     // ------------------------------------------------------
     // STATE
@@ -700,11 +714,18 @@ function boot() {
         return Array.prototype.slice.call(document.querySelectorAll(".bandCheckbox"));
     }
 
+    function serviceCheckboxes() {
+        return Array.prototype.slice.call(document.querySelectorAll(".serviceCheckbox"));
+    }
+
     function readFilters() {
         var bands = {};
         bandCheckboxes().forEach(function (cb) { bands[cb.value] = cb.checked; });
+        var services = {};
+        serviceCheckboxes().forEach(function (cb) { services[cb.value] = cb.checked; });
         return {
             bands: bands,
+            services: services,
             freq: $("frequencyInput").value.trim(),
             echo: $("echoLinkSelect").value
         };
@@ -717,6 +738,10 @@ function boot() {
 
     function syncAllBand() {
         $("allBand").checked = bandCheckboxes().every(function (cb) { return cb.checked; });
+    }
+
+    function syncAllService() {
+        $("allService").checked = serviceCheckboxes().every(function (cb) { return cb.checked; });
     }
 
     // ------------------------------------------------------
@@ -804,6 +829,14 @@ function boot() {
                 return it.site.entries.some(function (e) { return e.band === band; });
             }).length;
             var el = document.querySelector(".cnt[data-band=\"" + band + "\"]");
+            if (el) { el.textContent = n; }
+        });
+
+        ["Ham", "GMRS"].forEach(function (service) {
+            var n = markerLayers.filter(function (it) {
+                return it.site.entries.some(function (e) { return e.service === service; });
+            }).length;
+            var el = document.querySelector(".cnt[data-service=\"" + service + "\"]");
             if (el) { el.textContent = n; }
         });
     }
@@ -1187,6 +1220,7 @@ function boot() {
         var f = readFilters();
         var n = 0;
         if (!ALL_BANDS.every(function (b) { return f.bands[b]; })) { n++; }
+        if (!f.services.Ham || !f.services.GMRS) { n++; }
         if (f.freq) { n++; }
         if (f.echo !== "all") { n++; }
         $("filterBadge").textContent = n ? String(n) : "";
@@ -1362,6 +1396,8 @@ function boot() {
         $("radiusSelect").value = DEFAULT_RADIUS;
         bandCheckboxes().forEach(function (cb) { cb.checked = true; });
         syncAllBand();
+        serviceCheckboxes().forEach(function (cb) { cb.checked = true; });
+        syncAllService();
 
         searchLocationState = null;
         clearSearchVisuals();
@@ -1402,6 +1438,8 @@ function boot() {
 
         var on = ALL_BANDS.filter(function (b) { return f.bands[b]; });
         if (on.length !== ALL_BANDS.length) { o.b = on.join(","); }
+        var services = ["Ham", "GMRS"].filter(function (s) { return f.services[s]; });
+        if (services.length !== 2) { o.s = services.length ? services.join(",") : "none"; }
         if (f.freq) { o.f = f.freq; }
         if (f.echo !== "all") { o.e = f.echo; }
         if (selectedCall) { o.sel = selectedCall; }
@@ -1445,6 +1483,14 @@ function boot() {
             p.b.split(",").forEach(function (b) { set[b] = true; });
             bandCheckboxes().forEach(function (cb) { cb.checked = !!set[cb.value]; });
             syncAllBand();
+        }
+        if (p.s) {
+            var serviceSet = {};
+            if (p.s !== "none") {
+                p.s.split(",").forEach(function (service) { serviceSet[service] = true; });
+            }
+            serviceCheckboxes().forEach(function (cb) { cb.checked = !!serviceSet[cb.value]; });
+            syncAllService();
         }
         if (p.f) { $("frequencyInput").value = p.f; }
         if (p.e === "yes" || p.e === "no") { $("echoLinkSelect").value = p.e; }
@@ -1639,6 +1685,16 @@ function boot() {
         cb.addEventListener("change", function () { syncAllBand(); updateMarkers(); });
     });
 
+    $("allService").addEventListener("change", function () {
+        var on = $("allService").checked;
+        serviceCheckboxes().forEach(function (cb) { cb.checked = on; });
+        updateMarkers();
+    });
+
+    serviceCheckboxes().forEach(function (cb) {
+        cb.addEventListener("change", function () { syncAllService(); updateMarkers(); });
+    });
+
     // Copy-to-clipboard and "Show network" inside popup cards
     document.addEventListener("click", function (e) {
         var net = e.target.closest("[data-action=\"network\"]");
@@ -1776,8 +1832,8 @@ if (document.readyState === "loading") {
 })();
 
     
-            var map_89affdb8159b2d5d9e71833c4fc3139b = L.map(
-                "map_89affdb8159b2d5d9e71833c4fc3139b",
+            var map_60bcdc3d47a6c43e6115eb7a9f6351ae = L.map(
+                "map_60bcdc3d47a6c43e6115eb7a9f6351ae",
                 {
                     center: [40.1, -76.5],
                     crs: L.CRS.EPSG3857,
@@ -1789,13 +1845,13 @@ if (document.readyState === "loading") {
 
                 }
             );
-            L.control.scale().addTo(map_89affdb8159b2d5d9e71833c4fc3139b);
+            L.control.scale().addTo(map_60bcdc3d47a6c43e6115eb7a9f6351ae);
 
             
 
         
     
-            var tile_layer_46d11756da50c1dae43851238ee98d10 = L.tileLayer(
+            var tile_layer_6ebfd74afd05f87bc14654fdc481fd22 = L.tileLayer(
                 "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
                 {
   "minZoom": 0,
@@ -1812,7 +1868,7 @@ if (document.readyState === "loading") {
             );
         
     
-            tile_layer_46d11756da50c1dae43851238ee98d10.addTo(map_89affdb8159b2d5d9e71833c4fc3139b);
+            tile_layer_6ebfd74afd05f87bc14654fdc481fd22.addTo(map_60bcdc3d47a6c43e6115eb7a9f6351ae);
         
 </script>
 </html>
